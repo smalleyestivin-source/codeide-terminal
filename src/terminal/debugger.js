@@ -9,7 +9,7 @@ import sys, io, json, time, base64, contextlib
 class _Stop(BaseException):
     pass
 
-def __codeide_record(b64, max_steps=3000, max_seconds=8.0):
+def __codeide_record(b64, max_steps=50000, max_seconds=12.0):
     code = base64.b64decode(b64).decode('utf-8')
     steps, buf, t0, st = [], io.StringIO(), time.time(), {'stop': None, 'size': 0}
     def snap(f):
@@ -47,7 +47,7 @@ def __codeide_record(b64, max_steps=3000, max_seconds=8.0):
                 raise _Stop()
             vs, ln = snap(frame)
             st['size'] += 60 + sum(len(k) + len(x) for k, x in vs.items())
-            if st['size'] > 3000000:
+            if st['size'] > 8000000:
                 st['stop'] = 'tamaño'
                 raise _Stop()
             steps.append([frame.f_lineno, frame.f_code.co_name, vs, len(buf.getvalue()), stack(frame), ln])
@@ -74,7 +74,7 @@ def __codeide_record(b64, max_steps=3000, max_seconds=8.0):
         err = {'type': type(e).__name__, 'msg': str(e), 'line': line}
     finally:
         sys.settrace(None)
-    return {'steps': steps, 'out': buf.getvalue(), 'err': err, 'stop': st['stop']}
+    return {'steps': steps, 'out': buf.getvalue(), 'err': err, 'stop': st['stop'], 'traced': len(steps) > 0 or not code.strip()}
 
 def __codeide_run(b64):
     print(MARK + json.dumps(__codeide_record(b64)))
@@ -106,6 +106,7 @@ function explain(rec, src) {
     return `La grabación se cortó por el límite de ${rec.stop}. Puede haber un bucle muy largo o infinito.\n` +
       (top ? `La línea ${top} se ejecutó ${cnt[top]} veces: ${clip((src[top - 1] || '').trim(), 60)}\nRevisa la condición de salida del bucle.` : '');
   }
+  if (rec.traced === false) return 'No pude seguir la ejecución en este entorno (el rastreo de líneas no funciona aquí). Prueba el depurador en la pestaña Linux, con python3 instalado.';
   const e = rec.err, last = [...steps].reverse().find(s => s[0] === e.line) || steps[steps.length - 1];
   const vars = last ? last[2] : {}, lens = last ? last[5] : {};
   const text = (src[e.line - 1] || '').trim();

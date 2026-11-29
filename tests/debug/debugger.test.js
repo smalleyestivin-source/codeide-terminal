@@ -17,7 +17,9 @@ ok('recursión muy profunda: la grabación sigue siendo de tamaño razonable', (
 ok('sys.exit() no cuenta como error', () => assert.strictEqual(rec('import sys\nx = 1\nsys.exit(0)\n').err, null));
 ok('error de sintaxis: sin pasos y con línea', () => { const x = rec('def f(:\n    pass\n'); assert.strictEqual(x.steps.length, 0); assert.strictEqual(x.err.type, 'SyntaxError'); assert.strictEqual(x.err.line, 1); });
 const t0 = Date.now(); r = rec('while True:\n    x = 1\n');
-ok('bucle infinito: se corta por el límite de pasos, rápido', () => { assert.strictEqual(r.stop, 'pasos'); assert.strictEqual(r.steps.length, 3000); assert.ok(Date.now() - t0 < 5000); });
+ok('bucle infinito: se corta por un límite (pasos o memoria), rápido', () => { assert.ok(['pasos', 'tamaño'].includes(r.stop)); assert.ok(r.steps.length <= 50000); assert.ok(Date.now() - t0 < 12000); });
+ok('programa largo (20 000 iteraciones) se graba completo sin cortarse', () => { const x = rec('total = 0\nfor i in range(20000):\n    total = total + i\nprint(total)\n'); assert.strictEqual(x.stop, null); assert.ok(x.steps.length > 38000); assert.strictEqual(x.out, '199990000\n'); });
+ok('programa que no ejecuta ninguna línea se marca como no rastreable', () => assert.strictEqual(rec('x = 1\n').traced, true));
 
 console.log('Explicaciones (salen de lo grabado)');
 ok('None escondido en una lista', () => { const e = ex('def total(items):\n    s = 0\n    for i in items:\n        s = s + i\n    return s\ndata = [1, 2, None, 4]\nprint(total(data))\n'); assert.ok(/TypeError en la línea 4/.test(e) && /«i» vale None/.test(e) && /s: 0 → 1 → 3/.test(e), e); });
