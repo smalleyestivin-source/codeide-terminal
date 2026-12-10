@@ -1,0 +1,32 @@
+// node tests/web/run.test.js — prueba el comando run con motores simulados (no Pyodide ni teléfono)
+const assert = require('assert');
+require('../../src/terminal/terminal.js'); const R = require('../../src/terminal/run.js');
+let pass = 0; const ok = (n, f) => { try { f(); pass++; console.log('  ok  ' + n); } catch (e) { console.log('FALLA ' + n + ': ' + e.message); process.exitCode = 1; } };
+const T = globalThis.CodeIDETerm;
+const mk = () => { const calls = [], out = [], err = []; const eng = { run: async (c, io) => { calls.push(c); io.print('ran'); }, kill() {} };
+  const s = new T.ShellCore(new T.VFS(null), { py: eng, js: eng }, { print: t => out.push(t), printErr: t => err.push(t) }); return { s, calls, out, err }; };
+(async () => {
+  console.log('Contrato de rutas');
+  ok('proyectos/ acepta rutas normales', () => assert.strictEqual(R.safeProjectPath('mi-web/index.html'), 'proyectos/mi-web/index.html'));
+  ok('rechaza .. y rutas absolutas', () => { assert.strictEqual(R.safeProjectPath('../etc/passwd'), null); assert.strictEqual(R.safeProjectPath('/etc/passwd'), null); });
+  console.log('Comando run');
+  let t = mk(); t.s.fs.write('main.py', '/home', 'print(1)'); await t.s.run('run');
+  ok('run sin argumentos usa main.py', () => assert.deepStrictEqual(t.calls, ['print(1)']));
+  t = mk(); t.s.fs.write('b.py', '/home', 'y=2'); await t.s.run('run b.py');
+  ok('run archivo.py va al motor de Python', () => assert.deepStrictEqual(t.calls, ['y=2']));
+  t = mk(); t.s.fs.write('a.js', '/home', 'x=1'); await t.s.run('run a.js');
+  ok('run archivo.js va al motor de JavaScript', () => assert.deepStrictEqual(t.calls, ['x=1']));
+  t = mk(); await t.s.run('run nada.py');
+  ok('archivo inexistente: error claro', () => assert.ok(/nada.py: no existe/.test(t.err[0])));
+  t = mk(); t.s.fs.write('h.txt', '/home', 'x'); await t.s.run('run h.txt');
+  ok('extensión no soportada: error claro', () => assert.ok(/no sé ejecutar h.txt/.test(t.err[0])));
+  t = mk(); t.s.fs.write('p.html', '/home', '<h1>x</h1>'); await t.s.run('run p.html');
+  ok('HTML: avisa que la vista previa aún no está disponible', () => assert.ok(/vista previa/.test(t.out[0])));
+  t = mk(); await t.s.run('run');
+  ok('directorio vacío: error claro', () => assert.ok(/no hay archivos/.test(t.err[0])));
+  t = mk(); t.s.fs.write('zz.py', '/home', 'z=3'); t.s.fs.write('index.html', '/home', 'h'); await t.s.run('run');
+  ok('prefiere index.html sobre otros archivos', () => assert.ok(t.err.length === 0 && t.out.some(x => /vista previa/.test(x))));
+  t = mk(); t.s.fs.write('a.py', '/home', 'a=1'); await t.s.run('ls'); ok('otros comandos siguen funcionando', () => assert.ok(t.out.some(x => x.includes('a.py'))));
+  t = mk(); await t.s.run('help'); ok('help lista run', () => assert.ok(t.out[0].includes('run [archivo]')));
+  console.log(`\n${pass} pruebas superadas` + (process.exitCode ? ' — HAY FALLAS' : ''));
+})();
