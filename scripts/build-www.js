@@ -21,6 +21,7 @@ ${rd('terminal.css')}</style>
 <script>${rd('terminal.js')}</script>
 <script>${rd('debugger.js')}</script>
 <script>${rd('run.js')}</script>
+<script>${rd('ai-tools.js')}</script>
 <script>${rd('native.js')}</script>
 <script>${rd('keyboard.js')}</script>
 <script>${rd('tabs.js')}</script>
