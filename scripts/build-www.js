@@ -23,6 +23,7 @@ ${rd('terminal.css')}</style>
 <script>${rd('run.js')}</script>
 <script>${rd('ai-tools.js')}</script>
 <script>${rd('router.js')}</script>
+<script>${rd('router-wire.js')}</script>
 <script>${rd('native.js')}</script>
 <script>${rd('keyboard.js')}</script>
 <script>${rd('tabs.js')}</script>

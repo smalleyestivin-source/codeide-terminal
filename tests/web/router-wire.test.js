@@ -1,0 +1,35 @@
+// node tests/web/router-wire.test.js — prueba la conexión del enrutador con la terminal (motores simulados)
+const assert = require('assert');
+require('../../src/terminal/terminal.js'); require('../../src/terminal/router.js'); require('../../src/terminal/router-wire.js');
+const T = globalThis.CodeIDETerm;
+let pass = 0; const ok = (n, f) => { try { f(); pass++; console.log('  ok  ' + n); } catch (e) { console.log('FALLA ' + n + ': ' + e.message); process.exitCode = 1; } };
+const mk = (store) => { const calls = [], out = [], err = []; const eng = { run: async (c, io) => { calls.push(c); io.print('ran:' + c); }, kill() {} };
+  const sh = new T.ShellCore(new T.VFS(null), { py: eng }, { print: t => out.push(t), printErr: t => err.push(t) }); sh.prefStore = store || { m: {}, getItem(k) { return this.m[k] ?? null; }, setItem(k, v) { this.m[k] = v; } }; return { sh, calls, out, err }; };
+(async () => {
+  console.log('python');
+  let t = mk(); await t.sh.run('python print(1)');
+  ok('python con solo Python web: lo ejecuta y avisa', () => { assert.deepStrictEqual(t.calls, ['print(1)']); assert.ok(t.out.some(x => /Solo hay un Python/.test(x))); });
+  t = mk(); t.sh.fs.write('x.py', '/home', 'print(9)'); t.sh.linuxAvailable = true; t.sh.linuxCmds = ['python3']; await t.sh.run('python3 x.py');
+  ok('con dos Pythons: pregunta y no ejecuta todavía', () => { assert.strictEqual(t.calls.length, 0); assert.ok(t.out.some(x => /Hay dos Python/.test(x))); assert.ok(t.sh.pendingPy !== null); });
+  await t.sh.run('respuesta rara');
+  ok('respuesta inválida: vuelve a pedir', () => assert.ok(t.out.some(x => /Responde 1 o 2/.test(x))));
+  await t.sh.run('1');
+  ok('responder 1 ejecuta en Python web (con el archivo)', () => assert.deepStrictEqual(t.calls, ['print(9)']));
+  ok('sin "siempre" no se recuerda', () => assert.strictEqual(t.sh.prefStore.m['codeide.prefs.v1'], undefined));
+  t = mk(); t.sh.linuxAvailable = true; t.sh.linuxCmds = ['python3']; await t.sh.run('python print(2)'); await t.sh.run('2 siempre');
+  ok('"2 siempre" se guarda', () => assert.strictEqual(JSON.parse(t.sh.prefStore.m['codeide.prefs.v1']).python, 'linux'));
+  t.out.length = 0; t.err.length = 0;
+  await t.sh.run('python print(3)');
+  ok('con la preferencia guardada, no vuelve a preguntar y va a Linux', () => { assert.ok(!t.out.some(x => /Hay dos Python/.test(x))); assert.ok(t.err.some(x => /Python Linux todavía/.test(x))); });
+  await t.sh.run('py print(4)'); ok('py directo sigue funcionando', () => assert.ok(t.calls.includes('print(4)')));
+  console.log('ajustes y estado');
+  t = mk(); await t.sh.run('ajustes python linux');
+  ok('ajustes guarda la preferencia', () => assert.strictEqual(JSON.parse(t.sh.prefStore.m['codeide.prefs.v1']).python, 'linux'));
+  await t.sh.run('ajustes python raro'); ok('ajustes con valor inválido: error de uso', () => assert.ok(t.err.some(x => /Uso: ajustes/.test(x))));
+  await t.sh.run('ajustes'); ok('ajustes sin argumentos muestra la preferencia', () => assert.ok(t.out.some(x => /Python por defecto: linux/.test(x))));
+  await t.sh.run('estado'); ok('estado muestra los motores', () => assert.ok(t.out.some(x => /Terminal web: sí/.test(x)) && t.out.some(x => /Linux \(Alpine\)/.test(x))));
+  console.log('comandos anteriores siguen igual');
+  t = mk(); t.sh.fs.write('a.txt', '/home', 'hola'); await t.sh.run('cat a.txt'); ok('cat sigue funcionando', () => assert.deepStrictEqual(t.out, ['hola']));
+  t = mk(); await t.sh.run('zzz'); ok('comando desconocido sigue dando error', () => assert.ok(t.err[0] && /no encontrado/.test(t.err[0])));
+  console.log(`\n${pass} pruebas superadas` + (process.exitCode ? ' — HAY FALLAS' : ''));
+})();
