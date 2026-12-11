@@ -1,0 +1,24 @@
+// node tests/web/router.test.js — prueba el enrutador (solo decide; no ejecuta). Linux se simula con una lista de comandos.
+const assert = require('assert'); const R = require('../../src/terminal/router.js');
+let pass = 0; const ok = (n, f) => { try { f(); pass++; console.log('  ok  ' + n); } catch (e) { console.log('FALLA ' + n + ': ' + e.message); process.exitCode = 1; } };
+const both = { webPy: true, linux: true, linuxCmds: ['python3', 'ls', 'apk', 'ffmpeg'], pref: {} };
+ok('comandos de la terminal web van a web', () => assert.strictEqual(R.route('run', both).target, 'web'));
+ok('ls va a web (la terminal web lo tiene)', () => assert.strictEqual(R.route('ls', both).target, 'web'));
+ok('comando de Linux que no es web va a linux', () => assert.strictEqual(R.route('apk', both).target, 'linux'));
+ok('comando que no existe en ningún lado: error claro', () => { const r = R.route('zzz', both); assert.strictEqual(r.target, 'none'); assert.ok(/no encontrado/.test(r.error)); });
+ok('py va al Python web', () => assert.strictEqual(R.route('py', both).target, 'py'));
+ok('js va a JavaScript', () => assert.strictEqual(R.route('js', both).target, 'js'));
+ok('python con los dos disponibles: pregunta (por defecto)', () => { const r = R.route('python', both); assert.strictEqual(r.target, 'ask'); assert.deepStrictEqual(r.options, ['web', 'linux']); });
+ok('python3 con los dos disponibles: también pregunta', () => assert.strictEqual(R.route('python3', both).target, 'ask'));
+ok('python recuerda la elección: siempre linux', () => assert.strictEqual(R.route('python', { ...both, pref: { python: 'linux' } }).target, 'linux'));
+ok('python recuerda la elección: siempre web', () => assert.strictEqual(R.route('python', { ...both, pref: { python: 'web' } }).target, 'web'));
+ok('python sin Linux instalado: usa el web, y avisa', () => { const r = R.route('python', { webPy: true, linux: false, linuxCmds: [] }); assert.strictEqual(r.target, 'web'); assert.ok(/Solo hay un Python/.test(r.note)); });
+ok('python sin Python web: usa Linux, y avisa', () => { const r = R.route('python', { webPy: false, linux: true, linuxCmds: ['python3'] }); assert.strictEqual(r.target, 'linux'); assert.ok(/Solo hay un Python/.test(r.note)); });
+ok('python sin ningún Python: error claro', () => assert.strictEqual(R.route('python', { webPy: false, linux: false }).target, 'none'));
+ok('py sin Python web: error claro', () => assert.strictEqual(R.route('py', { webPy: false }).target, 'none'));
+ok('la pregunta muestra las dos opciones y cómo recordar', () => { const t = R.askText(); assert.ok(/Python web/.test(t) && /Python Linux/.test(t) && /siempre/.test(t)); });
+ok('respuesta 1 = web, 2 = linux', () => { assert.deepStrictEqual(R.answer('1'), { target: 'web', remember: false }); assert.deepStrictEqual(R.answer('2'), { target: 'linux', remember: false }); });
+ok('respuesta con "siempre" se recuerda', () => assert.deepStrictEqual(R.answer('2 siempre'), { target: 'linux', remember: true }));
+ok('respuesta inválida: null (se vuelve a preguntar)', () => { assert.strictEqual(R.answer('3'), null); assert.strictEqual(R.answer('hola'), null); });
+ok('sin contexto no revienta: comandos web siguen funcionando', () => assert.strictEqual(R.route('help').target, 'web'));
+console.log(`\n${pass} pruebas superadas` + (process.exitCode ? ' — HAY FALLAS' : ''));
