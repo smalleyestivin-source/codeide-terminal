@@ -1,0 +1,35 @@
+// node tests/web/capture.test.js — prueba «cat > archivo» en la terminal web (lee líneas pegadas hasta Ctrl+d)
+const assert = require('assert');
+require('../../src/terminal/terminal.js');
+const T = globalThis.CodeIDETerm;
+let pass = 0; const ok = (n, f) => { try { f(); pass++; console.log('  ok  ' + n); } catch (e) { console.log('FALLA ' + n + ': ' + e.message); process.exitCode = 1; } };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const s = new T.WebSession(); let o = ''; s.onData = d => { o += d; };
+  await s.start(); await wait(5);
+  const fsr = p => s.sh.fs.read(p, '/home');
+  console.log('cat > archivo');
+  o = ''; s.input('cat > cap1.txt\r'); s.input('uno\r'); s.input('dos\r'); s.input('\x04'); await wait(5);
+  ok('crea el archivo con las líneas pegadas', () => assert.strictEqual(fsr('cap1.txt'), 'uno\ndos\n'));
+  ok('avisa cuántas líneas guardó', () => assert.ok(o.includes('Guardado cap1.txt (2 líneas)')));
+  console.log('pegado de varias líneas');
+  s.input('cat > cap2.txt\r'); s.input('a\r\nb\r\nc\r\n\x04'); await wait(5);
+  ok('\\r\\n pegado no mete líneas vacías', () => assert.strictEqual(fsr('cap2.txt'), 'a\nb\nc\n'));
+  console.log('no ejecuta lo que escribes dentro');
+  s.input('cat > cap3.txt\r'); s.input('echo hola\r'); s.input('x = 5\r'); s.input('\x04'); await wait(5);
+  ok('lo escrito dentro queda como texto, no se ejecuta', () => assert.strictEqual(fsr('cap3.txt'), 'echo hola\nx = 5\n'));
+  console.log('cancelar y corregir');
+  s.input('cat > cap4.txt\r'); s.input('mal'); s.input('\x03'); await wait(5);
+  ok('Ctrl+c cancela y no crea el archivo', () => assert.strictEqual(fsr('cap4.txt'), null));
+  s.input('cat > cap5.txt\r'); s.input('abx'); s.input('\x7f'); s.input('c\r'); s.input('\x04'); await wait(5);
+  ok('retroceso dentro de una línea funciona', () => assert.strictEqual(fsr('cap5.txt'), 'abc\n'));
+  console.log('append');
+  s.input('cat >> cap1.txt\r'); s.input('tres\r'); s.input('\x04'); await wait(5);
+  ok('cat >> añade al final', () => assert.strictEqual(fsr('cap1.txt'), 'uno\ndos\ntres\n'));
+  console.log('lo creado se puede leer y ejecutar');
+  s.input('cat > p.py\r'); s.input('print(7*6)\r'); s.input('\x04'); await wait(5);
+  ok('el programa pegado queda como archivo .py', () => assert.strictEqual(fsr('p.py'), 'print(7*6)\n'));
+  s.input('cat p.py\r'); await wait(5);
+  ok('cat sin > sigue funcionando', () => assert.ok(o.includes('print(7*6)')));
+  console.log(`\n${pass} pruebas superadas` + (process.exitCode ? ' — HAY FALLAS' : ''));
+})();
