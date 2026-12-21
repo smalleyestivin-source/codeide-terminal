@@ -146,11 +146,39 @@ class WebSession {
   }
   feed(d) { for (let i = 0; i < d.length; i++) { if (this.busy) { this.queue += d.slice(i); return; } this.key(d[i]); } }
   key(c) {
-    if (c === '\r' || c === '\n') { this.onData('\r\n'); const l = this.buf; this.buf = ''; if (l.trim()) this.hist.push(l); this.hi = this.hist.length; this.exec(l); }
+    if (this.cap) return this.capKey(c);
+    if (c === '\r' || c === '\n') { this.onData('\r\n'); const l = this.buf; this.buf = ''; if (l.trim()) this.hist.push(l); this.hi = this.hist.length; const cp = WebSession.capStart(l, this.sh.cwd); if (cp) { this.cap = cp; this.onData('> '); return; } this.exec(l); }
     else if (c === '\x7f' || c === '\b') { if (this.buf) { this.buf = this.buf.slice(0, -1); this.onData('\b \b'); } }
     else if (c === '\x03') { this.buf = ''; this.onData('^C\r\n'); this.prompt(); }
     else if (c === '\x0c') { this.io.clear(); this.prompt(); this.onData(this.buf); }
     else if (c >= ' ') { this.buf += c; this.onData(c); }
+  }
+  // `cat > archivo` / `cat >> archivo`: lee las líneas que pegas hasta Ctrl+d (Ctrl+c cancela).
+  static capStart(line, cwd) {
+    const m = /^\s*cat\s*(>>?)\s*(\S+)\s*$/.exec(line || '');
+    return m ? { path: m[2], append: m[1] === '>>', cwd, lines: [] } : null;
+  }
+  capKey(c) {
+    const cp = this.cap;
+    if (c === '\x04') { if (this.buf) { cp.lines.push(this.buf); this.buf = ''; } this.onData('\r\n'); return this.capFinish(); }
+    if (c === '\x03') { this.cap = null; this.buf = ''; this.onData('^C\r\n'); return this.prompt(); }
+    if (c === '\r' || c === '\n') {
+      if (c === '\n' && this.lastCR) { this.lastCR = false; return; }   // \r\n pegado: una sola línea nueva
+      this.lastCR = c === '\r'; cp.lines.push(this.buf); this.buf = ''; this.onData('\r\n> '); return;
+    }
+    this.lastCR = false;
+    if (c === '\x7f' || c === '\b') { if (this.buf) { this.buf = this.buf.slice(0, -1); this.onData('\b \b'); } return; }
+    if (c >= ' ') { this.buf += c; this.onData(c); }
+  }
+  capFinish() {
+    const cp = this.cap; this.cap = null; this.buf = '';
+    const text = cp.lines.length ? cp.lines.join('\n') + '\n' : '';
+    try {
+      const old = cp.append ? (this.sh.fs.read(cp.path, cp.cwd) || '') : '';
+      this.sh.fs.write(cp.path, cp.cwd, old + text);
+      this.onData('Guardado ' + cp.path + ' (' + cp.lines.length + ' líneas)\r\n');
+    } catch (e) { this.onData('\x1b[31m' + e.message + '\x1b[0m\r\n'); }
+    this.prompt();
   }
   async exec(line) {
     this.busy = true;
