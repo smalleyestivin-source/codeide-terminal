@@ -8,17 +8,19 @@ class VFS {
   constructor(store) { this.store = store || null; this.root = { type: 'dir', children: {} }; this.load(); }
   load() { try { const s = this.store && this.store.getItem(CFG.storageKey || 'codeide.fs'); if (s) this.root = JSON.parse(s); } catch (e) {} }
   save() { try { this.store && this.store.setItem(CFG.storageKey || 'codeide.fs', JSON.stringify(this.root)); } catch (e) { throw new Error('almacenamiento lleno o no disponible'); } }
+  // Reflejo opcional en el teléfono (carpeta proyectos/). Si no hay mirror, este método no hace nada.
+  mirrorCall(op, ...args) { const m = this.mirror; if (!m || typeof m[op] !== 'function') return; Promise.resolve().then(() => m[op](...args)).catch(e => { if (this.mirrorError) this.mirrorError(e); }); }
   parts(p, cwd) { const out = p.startsWith('/') ? [] : cwd.split('/').filter(Boolean); for (const s of p.split('/')) { if (!s || s === '.') continue; if (s === '..') out.pop(); else out.push(s); } return out; }
   abs(p, cwd) { return '/' + this.parts(p, cwd).join('/'); }
   get(p, cwd) { let n = this.root; for (const s of this.parts(p, cwd)) { if (n.type !== 'dir' || !(s in n.children)) return null; n = n.children[s]; } return n; }
   parent(p, cwd) { const ps = this.parts(p, cwd), name = ps.pop(); let n = this.root; for (const s of ps) { if (n.type !== 'dir' || !(s in n.children)) return {}; n = n.children[s]; } return n.type === 'dir' ? { dir: n, name } : {}; }
   read(p, cwd) { const n = this.get(p, cwd); if (!n) return null; if (n.type !== 'file') throw new Error(p + ': es un directorio'); return n.data; }
-  write(p, cwd, data) { const { dir, name } = this.parent(p, cwd); if (!dir || !name) throw new Error(p + ': ruta no válida'); const ex = dir.children[name]; if (ex && ex.type === 'dir') throw new Error(p + ': es un directorio'); dir.children[name] = { type: 'file', data: String(data) }; this.save(); }
+  write(p, cwd, data) { const { dir, name } = this.parent(p, cwd); if (!dir || !name) throw new Error(p + ': ruta no válida'); const ex = dir.children[name]; if (ex && ex.type === 'dir') throw new Error(p + ': es un directorio'); dir.children[name] = { type: 'file', data: String(data) }; this.save(); this.mirrorCall('write', this.abs(p, cwd), String(data)); }
   mkdir(p, cwd, rec) {
     const ps = this.parts(p, cwd); let n = this.root;
     for (let i = 0; i < ps.length; i++) {
       const s = ps[i], last = i === ps.length - 1;
-      if (!(s in n.children)) { if (!rec && !last) throw new Error(p + ': no existe el directorio padre (usa -p)'); n.children[s] = { type: 'dir', children: {} }; }
+      if (!(s in n.children)) { if (!rec && !last) throw new Error(p + ': no existe el directorio padre (usa -p)'); n.children[s] = { type: 'dir', children: {} }; this.mirrorCall('mkdir', '/' + ps.slice(0, i + 1).join('/')); }
       else if (n.children[s].type !== 'dir') throw new Error(s + ': ya existe y no es un directorio');
       else if (last && !rec) throw new Error(p + ': ya existe');
       n = n.children[s];
@@ -30,7 +32,7 @@ class VFS {
     const { dir, name } = this.parent(p, cwd), n = dir && dir.children[name];
     if (!n) throw new Error(p + ': no existe');
     if (n.type === 'dir' && Object.keys(n.children).length && !rec) throw new Error(p + ': directorio no vacío (usa -r)');
-    delete dir.children[name]; this.save();
+    delete dir.children[name]; this.save(); this.mirrorCall('remove', this.abs(p, cwd), !!rec);
   }
 }
 
