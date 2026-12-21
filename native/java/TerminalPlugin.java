@@ -34,6 +34,7 @@ public class TerminalPlugin extends Plugin {
     /* ---------- rutas de Linux (PRoot + Alpine) ---------- */
     private File linuxDir() { return new File(getContext().getFilesDir(), "linux"); }
     private File alpineDir() { return new File(linuxDir(), "alpine"); }
+    private File projectsDir() { return new File(getContext().getFilesDir(), "proyectos"); }   // la misma carpeta que usa ProyectosPlugin
     private String nativeDir() { return getContext().getApplicationInfo().nativeLibraryDir; }
     private String rootfsAsset() { return android.os.Process.is64Bit() ? "linux/rootfs-aarch64.rootfs" : "linux/rootfs-armv7.rootfs"; }   // sin .gz: las herramientas de Android lo quitan
     private String readAsset(String p) {
@@ -120,12 +121,18 @@ public class TerminalPlugin extends Plugin {
         }
     }
 
+    /* Monta proyectos/ del teléfono dentro de Alpine, en /home/proyectos. /home ya está montado desde public/,
+       así que el punto de montaje es public/proyectos (se crea aquí si no existe). */
     private String[] linuxArgs() {
         String a = alpineDir().getAbsolutePath(), pub = new File(linuxDir(), "public").getAbsolutePath();
+        File mountPoint = new File(pub, "proyectos");
+        mountPoint.mkdirs();
+        projectsDir().mkdirs();
         return new String[]{
             "--kill-on-exit", "-0", "--link2symlink", "--sysvipc", "-L", "-r", a,
             "-b", "/dev", "-b", "/proc", "-b", "/sys", "-b", "/dev/urandom:/dev/random",
-            "-b", pub + ":/root", "-b", pub + ":/home", "-w", "/root", "/bin/sh", "-l"
+            "-b", pub + ":/root", "-b", pub + ":/home", "-b", projectsDir().getAbsolutePath() + ":/home/proyectos",
+            "-w", "/root", "/bin/sh", "-l"
         };
     }
 
