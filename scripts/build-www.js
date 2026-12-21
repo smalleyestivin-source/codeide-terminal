@@ -25,6 +25,7 @@ ${rd('terminal.css')}</style>
 <script>${rd('router.js')}</script>
 <script>${rd('router-wire.js')}</script>
 <script>${rd('native.js')}</script>
+<script>${rd('phone-storage.js')}</script>
 <script>${rd('keyboard.js')}</script>
 <script>${rd('tabs.js')}</script>
 </body></html>`;

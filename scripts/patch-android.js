@@ -7,7 +7,7 @@ const copyDir = (a, b) => { for (const e of fs.readdirSync(a, { withFileTypes: t
 const copyText = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t); };
 const main = path.join(app, 'src', 'main'), jdir = path.join(main, 'java', 'com', 'codeide', 'terminal');
 for (const f of ['pty_engine.c', 'pty_engine.h', 'tar_extract.c', 'tar_extract.h', 'jni_bridge.c', 'CMakeLists.txt']) copy(path.join(root, 'native', 'cpp', f), path.join(main, 'cpp', f));
-for (const f of ['NativePty.java', 'TerminalPlugin.java']) copy(path.join(root, 'native', 'java', f), path.join(jdir, f));
+for (const f of ['NativePty.java', 'TerminalPlugin.java', 'ProyectosPlugin.java']) copy(path.join(root, 'native', 'java', f), path.join(jdir, f));
 
 // Linux: PRoot, talloc y Alpine, descargados (y verificados) solo durante la compilación y empaquetados en el APK.
 const lin = path.join(root, 'build', 'linux');
@@ -33,6 +33,15 @@ if (!s.includes('registerPlugin(TerminalPlugin.class)')) {
     'public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(TerminalPlugin.class);\n        super.onCreate(savedInstanceState);\n    }\n}');
   if (!s.includes('registerPlugin(TerminalPlugin.class)')) throw new Error('patch-android: no se pudo modificar MainActivity.java');
   fs.writeFileSync(ma, s);
+}
+// Segundo plugin (carpeta proyectos/): se registra después de TerminalPlugin, sin repetirlo.
+{
+  let m = fs.readFileSync(ma, 'utf8');
+  if (!m.includes('registerPlugin(ProyectosPlugin.class)')) {
+    m = m.replace('registerPlugin(TerminalPlugin.class);', 'registerPlugin(TerminalPlugin.class);\n        registerPlugin(ProyectosPlugin.class);');
+    if (!m.includes('registerPlugin(ProyectosPlugin.class)')) throw new Error('patch-android: no se pudo registrar ProyectosPlugin');
+    fs.writeFileSync(ma, m);
+  }
 }
 const bg = path.join(app, 'build.gradle');
 let g = fs.readFileSync(bg, 'utf8');
